@@ -37,6 +37,16 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 private data class VFile(val id: String, val name: String, val folder: Boolean, val parent: String, val body: String = "", val deleted: Boolean = false)
+private fun collectSubtree(files: List<VFile>, rootId: String): Set<String> {
+    val result = mutableSetOf<String>()
+    val pending = ArrayDeque<String>()
+    pending.add(rootId)
+    while (pending.isNotEmpty()) {
+        val current = pending.removeFirst()
+        if (result.add(current)) files.filter { it.parent == current }.forEach { pending.add(it.id) }
+    }
+    return result
+}
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -208,7 +218,13 @@ private fun GptOS() {
                             "Games" -> GameScreen(score, onScore = { score++ }, onReset = { score = 0 })
                             "Browser" -> BrowserScreen(browserUrl, onUrl = { browserUrl = it })
                             "Task Manager" -> TaskScreen(currentApp, installed, onOpen = { currentApp = it })
-                            "Recycle Bin" -> RecycleBinScreen(files, onRestore = { id -> val i = files.indexOfFirst { it.id == id }; if (i >= 0) files[i] = files[i].copy(deleted = false) }, onPurge = { id -> files.removeAll { it.id == id || it.parent == id } })
+                            "Recycle Bin" -> RecycleBinScreen(files, onRestore = { id ->
+                                val ids = collectSubtree(files, id)
+                                files.indices.forEach { index -> if (files[index].id in ids) files[index] = files[index].copy(deleted = false) }
+                            }, onPurge = { id ->
+                                val ids = collectSubtree(files, id)
+                                files.removeAll { it.id in ids }
+                            })
                             "About" -> EmptyScreen("About GptOS", "GptOS is a virtual operating system that runs inside Android. It includes a persistent virtual file system and responsive phone/desktop interfaces.")
                             else -> EmptyScreen("App unavailable", "Open the App Store to install more apps.")
                         }
