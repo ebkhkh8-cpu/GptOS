@@ -533,7 +533,7 @@ private fun SettingsScreen(dark: Boolean, wallpaper: Int, onDark: (Boolean) -> U
         Card(shape = RoundedCornerShape(20.dp)) {
             Column(Modifier.padding(16.dp)) {
                 Text("System", fontWeight = FontWeight.Bold)
-                Text("GptOS 1.0 • Virtual Android environment", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("GptOS 1.3 • Virtual Android environment", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 TextButton(onClick = onReset) { Text("Return to desktop") }
             }
         }
@@ -690,6 +690,8 @@ private fun VirtualMachineScreen() {
     var terminalInput by rememberSaveable { mutableStateOf("") }
     val terminalOutput = remember { mutableStateListOf("GptOS Guest Shell 1.0", "Type 'help' to see available virtual commands.") }
     var guestNote by remember { mutableStateOf(prefs.getString("guest_note", "Welcome to your guest machine.") ?: "") }
+    var guestArcadeScore by remember { mutableIntStateOf(prefs.getInt("arcade_score", 0)) }
+    val commandHistory = remember { mutableStateListOf<String>() }
     fun saveGuestFiles() {
         val array = JSONArray()
         guestFiles.forEach { array.put(it) }
@@ -699,10 +701,21 @@ private fun VirtualMachineScreen() {
         val command = raw.trim()
         if (command.isEmpty()) return
         terminalOutput.add("guest@ gptos:~$ $command")
+        commandHistory.add(command)
         val parts = command.split(Regex("\\s+"), limit = 2)
         val arg = parts.getOrElse(1) { "" }.trim()
         when (parts[0].lowercase()) {
-            "help" -> terminalOutput.add("help, uname, pwd, ls, mkdir NAME, touch NAME, rm NAME, clear, date, free, df")
+            "help" -> terminalOutput.add("help, uname, whoami, hostname, pwd, ls, mkdir NAME, touch NAME, rm NAME, cat NAME, echo TEXT, history, clear, date, free, df")
+            "whoami" -> terminalOutput.add("user")
+            "hostname" -> terminalOutput.add("gptos-guest")
+            "history" -> terminalOutput.addAll(commandHistory.mapIndexed { index, item -> "${index + 1}  $item" })
+            "echo" -> terminalOutput.add(arg)
+            "cat" -> if (arg.isBlank()) terminalOutput.add("usage: cat NAME") else {
+                val target = "/home/user/$arg"
+                if (target.endsWith("Welcome.txt")) terminalOutput.add("Welcome to your GptOS virtual guest.")
+                else if (target in guestFiles) terminalOutput.add("$arg: empty virtual file")
+                else terminalOutput.add("cat: no such virtual file")
+            }
             "uname" -> terminalOutput.add("GptOS-Guest 1.0 virtual-kernel aarch64")
             "pwd" -> terminalOutput.add("/home/user")
             "ls" -> terminalOutput.add(guestFiles.filter { it.substringAfterLast('/') != "user" }.joinToString("  ") { it.substringAfterLast('/') }.ifBlank { "(empty)" })
@@ -888,9 +901,15 @@ private fun VirtualMachineScreen() {
                                 var taps by remember { mutableIntStateOf(0) }
                                 Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                     Text("Guest Arcade • Tap the core")
-                                    Text(taps.toString(), fontSize = 38.sp, fontWeight = FontWeight.Bold)
-                                    Button(onClick = { taps++ }) { Text("TAP") }
-                                    TextButton(onClick = { taps = 0 }) { Text("Reset") }
+                                    Text(guestArcadeScore.toString(), fontSize = 38.sp, fontWeight = FontWeight.Bold)
+                                    Button(onClick = {
+                                        guestArcadeScore++
+                                        prefs.edit().putInt("arcade_score", guestArcadeScore).apply()
+                                    }) { Text("TAP") }
+                                    TextButton(onClick = {
+                                        guestArcadeScore = 0
+                                        prefs.edit().putInt("arcade_score", 0).apply()
+                                    }) { Text("Reset") }
                                 }
                             }
                         }
