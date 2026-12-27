@@ -480,11 +480,42 @@ private fun CalculatorScreen() {
     var operation by remember { mutableStateOf("") }
     var fresh by remember { mutableStateOf(true) }
     val keys = listOf("7","8","9","÷","4","5","6","×","1","2","3","−","C","0",".","+")
+    fun calculate(left: Double, right: Double, op: String): Double? = when (op) {
+        "+" -> left + right
+        "−" -> left - right
+        "×" -> left * right
+        "÷" -> if (right != 0.0) left / right else null
+        else -> right
+    }
+    fun format(value: Double): String =
+        if (!value.isFinite()) "Error" else value.toBigDecimal().stripTrailingZeros().toPlainString()
     fun press(key: String) {
         when (key) {
             "C" -> { display = "0"; stored = 0.0; operation = ""; fresh = true }
-            "+", "−", "×", "÷" -> { stored = display.toDoubleOrNull() ?: 0.0; operation = key; fresh = true }
-            else -> if (fresh) { display = if (key == ".") "0." else key; fresh = false } else if (key == "." && "." in display) Unit else display = if (display == "0" && key != ".") key else display + key
+            "+", "−", "×", "÷" -> {
+                val current = display.toDoubleOrNull() ?: 0.0
+                if (operation.isNotEmpty() && !fresh) {
+                    val result = calculate(stored, current, operation)
+                    if (result == null || !result.isFinite()) {
+                        display = "Error"; stored = 0.0; operation = ""; fresh = true
+                        return
+                    }
+                    stored = result
+                    display = format(result)
+                } else if (operation.isEmpty()) {
+                    stored = current
+                }
+                operation = key
+                fresh = true
+            }
+            else -> if (fresh) {
+                display = if (key == ".") "0." else key
+                fresh = false
+            } else if (key == "." && "." in display) {
+                Unit
+            } else {
+                display = if (display == "0" && key != ".") key else display + key
+            }
         }
     }
     Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -492,10 +523,14 @@ private fun CalculatorScreen() {
             Text(display, fontSize = 42.sp, fontWeight = FontWeight.Light)
         }
         Button(onClick = {
-            val current = display.toDoubleOrNull() ?: 0.0
-            val result = when (operation) { "+" -> stored + current; "−" -> stored - current; "×" -> stored * current; "÷" -> if (current != 0.0) stored / current else Double.NaN; else -> current }
-            display = if (result.isNaN()) "Error" else result.toString().removeSuffix(".0")
-            fresh = true; operation = ""
+            if (operation.isNotEmpty()) {
+                val current = display.toDoubleOrNull() ?: 0.0
+                val result = calculate(stored, current, operation)
+                display = if (result == null || !result.isFinite()) "Error" else format(result)
+                stored = result ?: 0.0
+                operation = ""
+            }
+            fresh = true
         }, modifier = Modifier.fillMaxWidth()) { Text("=  Calculate", fontSize = 18.sp) }
         keys.chunked(4).forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
