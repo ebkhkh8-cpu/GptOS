@@ -3,6 +3,8 @@ package com.gptos
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import android.webkit.WebView
+import android.webkit.WebViewClient
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
@@ -27,6 +29,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
 import org.json.JSONArray
@@ -473,15 +476,51 @@ private fun GameScreen(score: Int, onScore: () -> Unit, onReset: () -> Unit) {
 @Composable
 private fun BrowserScreen(url: String, onUrl: (String) -> Unit) {
     val context = LocalContext.current
-    Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("Web launcher", fontSize = 20.sp, fontWeight = FontWeight.Bold)
-        Text("Enter a website address and open it in your device browser.", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        OutlinedTextField(url, onUrl, Modifier.fillMaxWidth(), label = { Text("Website") }, singleLine = true, leadingIcon = { Icon(Icons.Filled.Language, null) })
-        Button(onClick = {
-            val target = if (url.startsWith("http://") || url.startsWith("https://")) url else "https://$url"
-            runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(target))) }
-        }, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Filled.OpenInBrowser, null); Text("Open website") }
-        Text("Tip: You can use this app as a quick launcher for documentation, learning resources and your own sites.", fontSize = 12.sp)
+    var address by remember { mutableStateOf(url) }
+    val webView = remember {
+        WebView(context).apply {
+            settings.javaScriptEnabled = false
+            settings.domStorageEnabled = true
+            settings.loadsImagesAutomatically = true
+            webViewClient = object : WebViewClient() {
+                override fun onPageFinished(view: WebView, pageUrl: String) {
+                    address = pageUrl
+                    onUrl(pageUrl)
+                }
+            }
+            loadUrl(if (url.startsWith("http://") || url.startsWith("https://")) url else "https://www.wikipedia.org")
+        }
+    }
+    DisposableEffect(webView) {
+        onDispose { webView.stopLoading(); webView.destroy() }
+    }
+    Column(Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            OutlinedTextField(
+                address, { address = it }, Modifier.weight(1f),
+                singleLine = true, label = { Text("Search or enter address") },
+                leadingIcon = { Icon(Icons.Filled.Language, null) }
+            )
+            Button(onClick = {
+                val value = address.trim()
+                val target = when {
+                    value.startsWith("https://") || value.startsWith("http://") -> value
+                    value.contains(".") && !value.contains(" ") -> "https://$value"
+                    else -> "https://www.google.com/search?q=" + Uri.encode(value)
+                }
+                webView.loadUrl(target)
+            }) { Icon(Icons.Filled.ArrowForward, "Go") }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            OutlinedButton(onClick = { if (webView.canGoBack()) webView.goBack() }, modifier = Modifier.weight(1f)) { Icon(Icons.Filled.ArrowBack, null); Text("Back") }
+            OutlinedButton(onClick = { webView.reload() }, modifier = Modifier.weight(1f)) { Icon(Icons.Filled.Refresh, null); Text("Reload") }
+            OutlinedButton(onClick = { if (webView.canGoForward()) webView.goForward() }, modifier = Modifier.weight(1f)) { Icon(Icons.Filled.ArrowForward, null); Text("Forward") }
+        }
+        AndroidView(
+            factory = { webView },
+            modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(16.dp)),
+            update = { }
+        )
     }
 }
 
