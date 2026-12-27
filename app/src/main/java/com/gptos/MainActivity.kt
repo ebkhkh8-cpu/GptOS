@@ -16,6 +16,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -55,7 +56,7 @@ private fun GptOS() {
     val installed = remember {
         mutableStateListOf<String>().apply {
             val saved = prefs.getString("installed", null)
-            if (saved == null) addAll(listOf("Files", "Notes", "Calculator", "Browser", "Games", "Settings", "Task Manager"))
+            if (saved == null) addAll(listOf("Virtual Machine", "Files", "Notes", "Calculator", "Browser", "Games", "Settings", "Task Manager"))
             else addAll(saved.split("|").filter { it.isNotBlank() })
         }
     }
@@ -160,6 +161,7 @@ private fun GptOS() {
                                 onOpen = { currentApp = it },
                                 onNote = { noteText = it; prefs.edit().putString("quick_note", it).apply() }
                             )
+                            "Virtual Machine" -> VirtualMachineScreen()
                             "Files" -> FilesScreen(files, currentFolder,
                                 onFolder = { currentFolder = it },
                                 onBack = { currentFolder = "root" },
@@ -217,6 +219,7 @@ private fun NavItem(label: String, selected: String, onSelect: (String) -> Unit,
 
 private fun appIcon(app: String) = when (app) {
     "Home" -> Icons.Filled.Home
+    "Virtual Machine" -> Icons.Filled.Computer
     "Files" -> Icons.Filled.Folder
     "Store" -> Icons.Filled.Store
     "Games" -> Icons.Filled.SportsEsports
@@ -410,6 +413,7 @@ private fun SettingsScreen(dark: Boolean, wallpaper: Int, onDark: (Boolean) -> U
 @Composable
 private fun StoreScreen(installed: List<String>, onInstall: (String) -> Unit, onOpen: (String) -> Unit) {
     val catalog = listOf(
+        "Virtual Machine" to "Configure and boot your virtual guest computer",
         "Files" to "Browse your virtual documents and folders",
         "Notes" to "A simple autosaving notebook",
         "Calculator" to "Everyday calculations",
@@ -481,6 +485,122 @@ private fun TaskScreen(current: String, installed: List<String>) {
             }
         }
         Text("GptOS modules are simulated inside this Android application.", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+
+@Composable
+private fun VirtualMachineScreen() {
+    val context = LocalContext.current
+    val prefs = remember { context.getSharedPreferences("gptos_vm", 0) }
+    var name by remember { mutableStateOf(prefs.getString("name", "GptOS Guest") ?: "GptOS Guest") }
+    var cpu by remember { mutableFloatStateOf(prefs.getInt("cpu", 2).toFloat()) }
+    var ram by remember { mutableFloatStateOf(prefs.getInt("ram", 2048).toFloat()) }
+    var disk by remember { mutableFloatStateOf(prefs.getInt("disk", 32).toFloat()) }
+    var running by remember { mutableStateOf(prefs.getBoolean("running", false)) }
+    var guestApp by rememberSaveable { mutableStateOf("Desktop") }
+    val guestApps = listOf("Files", "Terminal", "Settings", "Browser", "Notes", "Games")
+    fun persist() {
+        prefs.edit().putString("name", name).putInt("cpu", cpu.toInt())
+            .putInt("ram", ram.toInt()).putInt("disk", disk.toInt())
+            .putBoolean("running", running).apply()
+    }
+    LazyColumn(
+        Modifier.fillMaxSize().padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+        contentPadding = PaddingValues(bottom = 24.dp)
+    ) {
+        item {
+            Card(shape = RoundedCornerShape(24.dp)) {
+                Column(Modifier.fillMaxWidth().background(Brush.linearGradient(listOf(Color(0xFF203B66), Color(0xFF514078)))).padding(18.dp)) {
+                    Text("GPTOS VIRTUALIZATION", color = Color.White.copy(alpha = .75f), fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                    Text("Virtual Machine Manager", color = Color.White, fontSize = 23.sp, fontWeight = FontWeight.Bold)
+                    Text("Configure a guest computer and boot its simulated desktop.", color = Color.White.copy(alpha = .8f), fontSize = 12.sp)
+                }
+            }
+        }
+        item { OutlinedTextField(name, { name = it; persist() }, Modifier.fillMaxWidth(), label = { Text("Machine name") }, singleLine = true) }
+        item {
+            Card(shape = RoundedCornerShape(20.dp)) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Filled.Memory, null, tint = MaterialTheme.colorScheme.primary)
+                        Text("Virtual hardware", Modifier.weight(1f).padding(start = 9.dp), fontWeight = FontWeight.Bold)
+                    }
+                    Text("CPU cores: ${cpu.toInt()}", fontSize = 13.sp)
+                    Slider(value = cpu, onValueChange = { cpu = it }, onValueChangeFinished = { persist() }, valueRange = 1f..8f, steps = 6)
+                    Text("RAM: ${ram.toInt()} MB", fontSize = 13.sp)
+                    Slider(value = ram, onValueChange = { ram = it }, onValueChangeFinished = { persist() }, valueRange = 512f..8192f, steps = 14)
+                    Text("Virtual disk: ${disk.toInt()} GB", fontSize = 13.sp)
+                    Slider(value = disk, onValueChange = { disk = it }, onValueChangeFinished = { persist() }, valueRange = 8f..128f, steps = 14)
+                }
+            }
+        }
+        item {
+            Card(shape = RoundedCornerShape(20.dp)) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Filled.Computer, null, tint = MaterialTheme.colorScheme.primary)
+                        Text("Guest system", Modifier.weight(1f).padding(start = 9.dp), fontWeight = FontWeight.Bold)
+                        Text(if (running) "RUNNING" else "POWERED OFF", color = if (running) Color(0xFF42C78B) else MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                    }
+                    Text("GptOS Guest Linux • Virtual BIOS • ${cpu.toInt()} vCPU • ${ram.toInt()} MB RAM • ${disk.toInt()} GB disk", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Button(onClick = { running = !running; guestApp = "Desktop"; persist() }, modifier = Modifier.fillMaxWidth()) {
+                        Icon(if (running) Icons.Filled.PowerSettingsNew else Icons.Filled.PlayArrow, null)
+                        Text(if (running) "Shut down guest" else "Boot virtual machine")
+                    }
+                }
+            }
+        }
+        if (running) {
+            item {
+                Text("Guest desktop", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                Text("Select an app inside the simulated guest OS.", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            item {
+                Row(horizontalArrangement = Arrangement.spacedBy(7.dp), modifier = Modifier.fillMaxWidth()) {
+                    guestApps.forEach { app ->
+                        Surface(
+                            onClick = { guestApp = app },
+                            shape = RoundedCornerShape(12.dp),
+                            color = if (guestApp == app) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Column(Modifier.padding(vertical = 10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                                Icon(when (app) {
+                                    "Files" -> Icons.Filled.Folder
+                                    "Terminal" -> Icons.Filled.Terminal
+                                    "Settings" -> Icons.Filled.Settings
+                                    "Browser" -> Icons.Filled.Language
+                                    "Notes" -> Icons.Filled.EditNote
+                                    else -> Icons.Filled.SportsEsports
+                                }, null)
+                                Text(app, fontSize = 9.sp)
+                            }
+                        }
+                    }
+                }
+            }
+            item {
+                Card(shape = RoundedCornerShape(18.dp)) {
+                    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(guestApp, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                        when (guestApp) {
+                            "Terminal" -> Text("gptos-guest:~$ uname -a\nGptOS Guest 1.0 virtual-kernel\ngptos-guest:~$ ls /home/user\nDocuments  Downloads  Projects", fontSize = 12.sp, color = Color(0xFF69D99A))
+                            "Files" -> Text("Virtual disk /home/user\n📁 Documents\n📁 Downloads\n📁 Projects\n📄 Welcome.txt", fontSize = 13.sp)
+                            "Settings" -> Text("Guest display: Auto\nNetwork: Virtual NAT\nSound: Enabled\nGuest services: Running", fontSize = 12.sp)
+                            "Browser" -> Text("Guest Web Browser\nOpen the host Browser app to visit websites.", fontSize = 12.sp)
+                            "Notes" -> Text("Welcome to the guest desktop. Your virtual machine is running.", fontSize = 12.sp)
+                            else -> Text("Guest Arcade\nMini games are available from the host Arcade app.", fontSize = 12.sp)
+                        }
+                    }
+                }
+            }
+        }
+        item {
+            Text("Important", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+            Text("GptOS currently simulates a virtual computer inside Android. The CPU, RAM and disk controls describe guest configuration; this build does not yet execute arbitrary ISO images or boot a separate Linux/Windows kernel like VirtualBox.", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
     }
 }
 
