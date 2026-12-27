@@ -75,7 +75,7 @@ private fun GptOS() {
     var editingId by rememberSaveable { mutableStateOf("") }
     var noteText by remember { mutableStateOf(prefs.getString("quick_note", "") ?: "") }
     var browserUrl by remember { mutableStateOf("https://www.wikipedia.org") }
-    var score by remember { mutableIntStateOf(prefs.getInt("guest_arcade_score", 0)) }
+    var score by remember { mutableIntStateOf(prefs.getInt("arcade_score", 0)) }
     LaunchedEffect(score) { prefs.edit().putInt("arcade_score", score).apply() }
     val installed = remember {
         mutableStateListOf<String>().apply {
