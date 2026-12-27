@@ -229,6 +229,27 @@ private fun GptOS() {
                             else -> EmptyScreen("App unavailable", "Open the App Store to install more apps.")
                         }
                     }
+                    if (desktop) {
+                        Row(
+                            Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 10.dp)
+                                .clip(RoundedCornerShape(22.dp)).background(scheme.surface).padding(horizontal = 10.dp, vertical = 7.dp),
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            listOf("Home", "Files", "Browser", "Notes", "Games", "Store", "Recycle Bin").forEach { app ->
+                                val selected = currentApp == app
+                                Column(
+                                    Modifier.padding(horizontal = 5.dp).clip(RoundedCornerShape(13.dp))
+                                        .background(if (selected) scheme.primary.copy(alpha = .14f) else Color.Transparent)
+                                        .clickable { currentApp = app }.padding(horizontal = 11.dp, vertical = 7.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally
+                                ) {
+                                    Icon(appIcon(app), contentDescription = app, tint = if (selected) scheme.primary else scheme.onSurfaceVariant)
+                                    Text(app, fontSize = 9.sp, color = if (selected) scheme.primary else scheme.onSurfaceVariant, maxLines = 1)
+                                }
+                            }
+                        }
+                    }
                     if (!desktop) {
                         NavigationBar(containerColor = scheme.surface) {
                             val nav = listOf("Home", "Files", "Store", "Games", "Settings")
