@@ -30,6 +30,19 @@ class MainActivitySmokeTest {
     }
 
     @Test
+    fun virtualGuestBootsAndRunsBasicTerminalCommands() {
+        composeRule.onNodeWithText("Virtual Machine").performClick()
+        composeRule.onNodeWithText("Boot virtual machine").performClick()
+        composeRule.waitUntil(timeoutMillis = 10000) {
+            composeRule.onAllNodesWithText("Guest desktop").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithText("Terminal").performClick()
+        composeRule.onNodeWithText("Virtual command").performTextInput("whoami")
+        composeRule.onNodeWithText("Run").performClick()
+        composeRule.onNodeWithText("user").assertExists()
+    }
+
+    @Test
     fun homeControlCenterSettingsAndStoreAreReachable() {
         composeRule.onNodeWithText("Welcome back").assertExists()
 
