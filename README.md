@@ -2,12 +2,12 @@
 
 GptOS is an Android-hosted virtual computer workspace with a responsive phone layout and a landscape desktop layout.
 
-## Included in version 1.1
+## Included in version 1.2
 - Desktop launcher, dock, app navigation and adaptive portrait/landscape layouts
 - Virtual Machine Manager with configurable guest name, vCPU count, RAM and virtual disk size
 - Simulated guest boot/shutdown state and guest desktop app panels
 - Persistent virtual folders and text documents
-- File manager, document editor, notes, calculator, embedded WebView browser, arcade and system monitor
+- File manager, document editor, notes, calculator, embedded WebView browser, arcade and app manager and system monitor
 - Theme, accent and wallpaper customization
 - APK build through GitHub Actions (`Build GptOS APK` workflow)
 
