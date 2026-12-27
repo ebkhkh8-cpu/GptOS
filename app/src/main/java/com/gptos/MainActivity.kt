@@ -56,7 +56,8 @@ private fun GptOS() {
     var editingId by rememberSaveable { mutableStateOf("") }
     var noteText by remember { mutableStateOf(prefs.getString("quick_note", "") ?: "") }
     var browserUrl by remember { mutableStateOf("https://www.wikipedia.org") }
-    var score by remember { mutableIntStateOf(0) }
+    var score by remember { mutableIntStateOf(prefs.getInt("arcade_score", 0)) }
+    LaunchedEffect(score) { prefs.edit().putInt("arcade_score", score).apply() }
     val installed = remember {
         mutableStateListOf<String>().apply {
             val saved = prefs.getString("installed", null)
@@ -197,7 +198,7 @@ private fun GptOS() {
                             "Store" -> StoreScreen(installed, onInstall = { if (it !in installed) installed.add(it) }, onOpen = { currentApp = it })
                             "Games" -> GameScreen(score, onScore = { score++ }, onReset = { score = 0 })
                             "Browser" -> BrowserScreen(browserUrl, onUrl = { browserUrl = it })
-                            "Task Manager" -> TaskScreen(currentApp, installed)
+                            "Task Manager" -> TaskScreen(currentApp, installed, onOpen = { currentApp = it })
                             "About" -> EmptyScreen("About GptOS", "GptOS is a virtual operating system that runs inside Android. It includes a persistent virtual file system and responsive phone/desktop interfaces.")
                             else -> EmptyScreen("App unavailable", "Open the App Store to install more apps.")
                         }
@@ -525,18 +526,29 @@ private fun BrowserScreen(url: String, onUrl: (String) -> Unit) {
 }
 
 @Composable
-private fun TaskScreen(current: String, installed: List<String>) {
+private fun TaskScreen(current: String, installed: List<String>, onOpen: (String) -> Unit) {
     Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text("System monitor", fontSize = 20.sp, fontWeight = FontWeight.Bold)
-        Text("Virtual apps installed: ${installed.size}", color = MaterialTheme.colorScheme.onSurfaceVariant)
-        installed.forEach { app ->
-            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.surface).padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(appIcon(app), null, tint = MaterialTheme.colorScheme.primary)
-                Text(app, Modifier.weight(1f).padding(start = 12.dp))
-                Text("Ready", color = Color(0xFF45B987), fontSize = 12.sp)
+        Text("App manager", fontSize = 20.sp, fontWeight = FontWeight.Bold)
+        Text("${installed.size} installed apps • select one to switch to it", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(installed, key = { it }) { app ->
+                Row(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
+                        .background(MaterialTheme.colorScheme.surface).clickable { onOpen(app) }
+                        .padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(appIcon(app), null, tint = MaterialTheme.colorScheme.primary)
+                    Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                        Text(app, fontWeight = FontWeight.SemiBold)
+                        Text(if (current == app) "Currently open" else "Installed", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    if (current == app) Icon(Icons.Filled.CheckCircle, "Current app", tint = Color(0xFF45B987))
+                    else Icon(Icons.Filled.ChevronRight, "Open app", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
             }
         }
-        Text("GptOS modules are simulated inside this Android application.", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text("Apps run as modules inside GptOS; this screen switches between them.", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
