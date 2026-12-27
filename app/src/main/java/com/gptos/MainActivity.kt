@@ -7,6 +7,7 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -53,6 +54,13 @@ private fun GptOS() {
     var wallpaper by remember { mutableIntStateOf(prefs.getInt("wallpaper", 0)) }
     var currentApp by rememberSaveable { mutableStateOf("Home") }
     var currentFolder by rememberSaveable { mutableStateOf("root") }
+    BackHandler(enabled = currentApp != "Home" || currentFolder != "root") {
+        when {
+            currentApp == "Editor" -> currentApp = "Files"
+            currentApp == "Files" && currentFolder != "root" -> currentFolder = "root"
+            else -> currentApp = "Home"
+        }
+    }
     var editingId by rememberSaveable { mutableStateOf("") }
     var noteText by remember { mutableStateOf(prefs.getString("quick_note", "") ?: "") }
     var browserUrl by remember { mutableStateOf("https://www.wikipedia.org") }
