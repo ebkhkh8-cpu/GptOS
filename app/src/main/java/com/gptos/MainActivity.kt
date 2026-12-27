@@ -75,7 +75,7 @@ private fun GptOS() {
     var editingId by rememberSaveable { mutableStateOf("") }
     var noteText by remember { mutableStateOf(prefs.getString("quick_note", "") ?: "") }
     var browserUrl by remember { mutableStateOf("https://www.wikipedia.org") }
-    var score by remember { mutableIntStateOf(prefs.getInt("arcade_score", 0)) }
+    var score by remember { mutableIntStateOf(prefs.getInt("guest_arcade_score", 0)) }
     LaunchedEffect(score) { prefs.edit().putInt("arcade_score", score).apply() }
     val installed = remember {
         mutableStateListOf<String>().apply {
@@ -690,7 +690,7 @@ private fun VirtualMachineScreen() {
     var terminalInput by rememberSaveable { mutableStateOf("") }
     val terminalOutput = remember { mutableStateListOf("GptOS Guest Shell 1.0", "Type 'help' to see available virtual commands.") }
     var guestNote by remember { mutableStateOf(prefs.getString("guest_note", "Welcome to your guest machine.") ?: "") }
-    var guestArcadeScore by remember { mutableIntStateOf(prefs.getInt("arcade_score", 0)) }
+    var guestArcadeScore by remember { mutableIntStateOf(prefs.getInt("guest_arcade_score", 0)) }
     val commandHistory = remember { mutableStateListOf<String>() }
     fun saveGuestFiles() {
         val array = JSONArray()
@@ -904,11 +904,11 @@ private fun VirtualMachineScreen() {
                                     Text(guestArcadeScore.toString(), fontSize = 38.sp, fontWeight = FontWeight.Bold)
                                     Button(onClick = {
                                         guestArcadeScore++
-                                        prefs.edit().putInt("arcade_score", guestArcadeScore).apply()
+                                        prefs.edit().putInt("guest_arcade_score", guestArcadeScore).apply()
                                     }) { Text("TAP") }
                                     TextButton(onClick = {
                                         guestArcadeScore = 0
-                                        prefs.edit().putInt("arcade_score", 0).apply()
+                                        prefs.edit().putInt("guest_arcade_score", 0).apply()
                                     }) { Text("Reset") }
                                 }
                             }
