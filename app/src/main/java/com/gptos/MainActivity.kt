@@ -36,7 +36,7 @@ import kotlinx.coroutines.delay
 import org.json.JSONArray
 import org.json.JSONObject
 
-private data class VFile(val id: String, val name: String, val folder: Boolean, val parent: String, val body: String = "")
+private data class VFile(val id: String, val name: String, val folder: Boolean, val parent: String, val body: String = "", val deleted: Boolean = false)
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -72,6 +72,7 @@ private fun GptOS() {
             if (saved == null) addAll(listOf("Virtual Machine", "Files", "Notes", "Calculator", "Browser", "Games", "Settings", "Task Manager"))
             else addAll(saved.split("|").filter { it.isNotBlank() })
             if ("Virtual Machine" !in this) add(0, "Virtual Machine")
+            if ("Recycle Bin" !in this) add("Recycle Bin")
         }
     }
     val files = remember {
@@ -88,16 +89,16 @@ private fun GptOS() {
                     val array = JSONArray(raw)
                     for (i in 0 until array.length()) {
                         val o = array.getJSONObject(i)
-                        add(VFile(o.getString("id"), o.getString("name"), o.getBoolean("folder"), o.optString("parent", "root"), o.optString("body", "")))
+                        add(VFile(o.getString("id"), o.getString("name"), o.getBoolean("folder"), o.optString("parent", "root"), o.optString("body", ""), o.optBoolean("deleted", false)))
                     }
                 }
             }
         }
     }
-    LaunchedEffect(files.size, files.joinToString { it.id + it.name + it.body + it.parent }) {
+    LaunchedEffect(files.size, files.joinToString { it.id + it.name + it.body + it.parent + it.deleted }) {
         val array = JSONArray()
         files.forEach { f ->
-            array.put(JSONObject().put("id", f.id).put("name", f.name).put("folder", f.folder).put("parent", f.parent).put("body", f.body))
+            array.put(JSONObject().put("id", f.id).put("name", f.name).put("folder", f.folder).put("parent", f.parent).put("body", f.body).put("deleted", f.deleted))
         }
         prefs.edit().putString("vfs", array.toString()).apply()
     }
@@ -176,7 +177,7 @@ private fun GptOS() {
                                 onNote = { noteText = it; prefs.edit().putString("quick_note", it).apply() }
                             )
                             "Virtual Machine" -> VirtualMachineScreen()
-                            "Files" -> FilesScreen(files, currentFolder,
+                            "Files" -> FilesScreen(files.filter { !it.deleted }, currentFolder,
                                 onFolder = { currentFolder = it },
                                 onBack = { currentFolder = "root" },
                                 onCreateFolder = { files.add(VFile("f" + System.currentTimeMillis(), "New folder", true, currentFolder)) },
@@ -192,7 +193,7 @@ private fun GptOS() {
                                             files.filter { it.parent == current }.forEach { pending.add(it.id) }
                                         }
                                     }
-                                    files.removeAll { it.id in removeIds }
+                                    files.indices.forEach { index -> if (files[index].id in removeIds) files[index] = files[index].copy(deleted = true) }
                                 }
                             )
                             "Editor" -> {
@@ -207,6 +208,7 @@ private fun GptOS() {
                             "Games" -> GameScreen(score, onScore = { score++ }, onReset = { score = 0 })
                             "Browser" -> BrowserScreen(browserUrl, onUrl = { browserUrl = it })
                             "Task Manager" -> TaskScreen(currentApp, installed, onOpen = { currentApp = it })
+                            "Recycle Bin" -> RecycleBinScreen(files, onRestore = { id -> val i = files.indexOfFirst { it.id == id }; if (i >= 0) files[i] = files[i].copy(deleted = false) }, onPurge = { id -> files.removeAll { it.id == id || it.parent == id } })
                             "About" -> EmptyScreen("About GptOS", "GptOS is a virtual operating system that runs inside Android. It includes a persistent virtual file system and responsive phone/desktop interfaces.")
                             else -> EmptyScreen("App unavailable", "Open the App Store to install more apps.")
                         }
@@ -246,6 +248,7 @@ private fun appIcon(app: String) = when (app) {
     "Home" -> Icons.Filled.Home
     "Virtual Machine" -> Icons.Filled.Computer
     "Files" -> Icons.Filled.Folder
+    "Recycle Bin" -> Icons.Filled.Delete
     "Store" -> Icons.Filled.Store
     "Games" -> Icons.Filled.SportsEsports
     "Settings" -> Icons.Filled.Settings
@@ -314,7 +317,7 @@ private fun WidgetCard(title: String, subtitle: String, icon: androidx.compose.u
 }
 
 @Composable
-private fun FilesScreen(files: SnapshotStateList<VFile>, folder: String, onFolder: (String) -> Unit, onBack: () -> Unit, onCreateFolder: () -> Unit, onCreateFile: () -> Unit, onEdit: (String) -> Unit, onDelete: (String) -> Unit) {
+private fun FilesScreen(files: List<VFile>, folder: String, onFolder: (String) -> Unit, onBack: () -> Unit, onCreateFolder: () -> Unit, onCreateFile: () -> Unit, onEdit: (String) -> Unit, onDelete: (String) -> Unit) {
     Column(Modifier.fillMaxSize().padding(16.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             if (folder != "root") OutlinedButton(onClick = onBack) { Icon(Icons.Filled.ArrowBack, null); Text("Root") }
@@ -335,6 +338,36 @@ private fun FilesScreen(files: SnapshotStateList<VFile>, folder: String, onFolde
                             Text(if (file.folder) "Folder" else "Text document", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         IconButton(onClick = { onDelete(file.id) }) { Icon(Icons.Filled.DeleteOutline, "Delete", tint = MaterialTheme.colorScheme.error) }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RecycleBinScreen(files: SnapshotStateList<VFile>, onRestore: (String) -> Unit, onPurge: (String) -> Unit) {
+    val deleted = files.filter { it.deleted }
+    Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Filled.Delete, null, tint = MaterialTheme.colorScheme.primary)
+            Text(" Recycle Bin", fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.weight(1f))
+            Text("${deleted.size} items", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+        }
+        Text("Deleted items stay here until you permanently remove them.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+        if (deleted.isEmpty()) EmptyScreen("Recycle Bin is empty", "Deleted files and folders will appear here.")
+        else LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(deleted, key = { it.id }) { file ->
+                Card(shape = RoundedCornerShape(16.dp)) {
+                    Row(Modifier.fillMaxWidth().padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(if (file.folder) Icons.Filled.Folder else Icons.Filled.Description, null, tint = MaterialTheme.colorScheme.primary)
+                        Column(Modifier.weight(1f).padding(start = 10.dp)) {
+                            Text(file.name, fontWeight = FontWeight.SemiBold)
+                            Text(if (file.folder) "Folder" else "Text document", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        IconButton(onClick = { onRestore(file.id) }) { Icon(Icons.Filled.Restore, "Restore") }
+                        IconButton(onClick = { onPurge(file.id) }) { Icon(Icons.Filled.DeleteForever, "Delete permanently", tint = MaterialTheme.colorScheme.error) }
                     }
                 }
             }
