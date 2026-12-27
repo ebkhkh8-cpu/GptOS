@@ -28,6 +28,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -169,7 +170,18 @@ private fun GptOS() {
                                 onCreateFolder = { files.add(VFile("f" + System.currentTimeMillis(), "New folder", true, currentFolder)) },
                                 onCreateFile = { val id = "d" + System.currentTimeMillis(); files.add(VFile(id, "New document.txt", false, currentFolder, "")); editingId = id; currentApp = "Editor" },
                                 onEdit = { editingId = it; currentApp = "Editor" },
-                                onDelete = { id -> files.removeAll { it.id == id } }
+                                onDelete = { id ->
+                                    val pending = ArrayDeque<String>()
+                                    pending.add(id)
+                                    val removeIds = mutableSetOf<String>()
+                                    while (pending.isNotEmpty()) {
+                                        val current = pending.removeFirst()
+                                        if (removeIds.add(current)) {
+                                            files.filter { it.parent == current }.forEach { pending.add(it.id) }
+                                        }
+                                    }
+                                    files.removeAll { it.id in removeIds }
+                                }
                             )
                             "Editor" -> {
                                 val index = files.indexOfFirst { it.id == editingId }
@@ -501,6 +513,9 @@ private fun VirtualMachineScreen() {
     var running by remember { mutableStateOf(prefs.getBoolean("running", false)) }
     var guestApp by rememberSaveable { mutableStateOf("Desktop") }
     val guestApps = listOf("Files", "Terminal", "Settings", "Browser", "Notes", "Games")
+    var booting by remember { mutableStateOf(false) }
+    var bootProgress by remember { mutableFloatStateOf(0f) }
+    val scope = rememberCoroutineScope()
     fun persist() {
         prefs.edit().putString("name", name).putInt("cpu", cpu.toInt())
             .putInt("ram", ram.toInt()).putInt("disk", disk.toInt())
@@ -546,9 +561,49 @@ private fun VirtualMachineScreen() {
                         Text(if (running) "RUNNING" else "POWERED OFF", color = if (running) Color(0xFF42C78B) else MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                     }
                     Text("GptOS Guest Linux • Virtual BIOS • ${cpu.toInt()} vCPU • ${ram.toInt()} MB RAM • ${disk.toInt()} GB disk", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Button(onClick = { running = !running; guestApp = "Desktop"; persist() }, modifier = Modifier.fillMaxWidth()) {
+                    Button(
+                        onClick = {
+                            if (running) {
+                                running = false
+                                booting = false
+                                bootProgress = 0f
+                                guestApp = "Desktop"
+                                persist()
+                            } else if (!booting) {
+                                booting = true
+                                bootProgress = 0f
+                                scope.launch {
+                                    repeat(24) { step ->
+                                        delay(85)
+                                        bootProgress = (step + 1) / 24f
+                                    }
+                                    running = true
+                                    booting = false
+                                    guestApp = "Desktop"
+                                    persist()
+                                }
+                            }
+                        },
+                        enabled = running || !booting,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
                         Icon(if (running) Icons.Filled.PowerSettingsNew else Icons.Filled.PlayArrow, null)
-                        Text(if (running) "Shut down guest" else "Boot virtual machine")
+                        Text(when {
+                            running -> "Shut down guest"
+                            booting -> "Starting guest system…"
+                            else -> "Boot virtual machine"
+                        })
+                    }
+                    if (booting) {
+                        LinearProgressIndicator(
+                            progress = { bootProgress },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Text(
+                            "Initializing virtual BIOS • Checking guest devices • Starting desktop services • ${(bootProgress * 100).toInt()}%",
+                            fontSize = 11.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
                 }
             }
