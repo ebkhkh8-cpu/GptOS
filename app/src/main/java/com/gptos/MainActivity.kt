@@ -58,6 +58,7 @@ private fun GptOS() {
             val saved = prefs.getString("installed", null)
             if (saved == null) addAll(listOf("Virtual Machine", "Files", "Notes", "Calculator", "Browser", "Games", "Settings", "Task Manager"))
             else addAll(saved.split("|").filter { it.isNotBlank() })
+            if ("Virtual Machine" !in this) add(0, "Virtual Machine")
         }
     }
     val files = remember {
@@ -569,7 +570,7 @@ private fun VirtualMachineScreen() {
                             Column(Modifier.padding(vertical = 10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                                 Icon(when (app) {
                                     "Files" -> Icons.Filled.Folder
-                                    "Terminal" -> Icons.Filled.Terminal
+                                    "Terminal" -> Icons.Filled.Code
                                     "Settings" -> Icons.Filled.Settings
                                     "Browser" -> Icons.Filled.Language
                                     "Notes" -> Icons.Filled.EditNote
