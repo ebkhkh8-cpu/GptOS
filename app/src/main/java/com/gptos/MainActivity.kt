@@ -63,6 +63,7 @@ private fun GptOS() {
     var dark by remember { mutableStateOf(prefs.getBoolean("dark", true)) }
     var wallpaper by remember { mutableIntStateOf(prefs.getInt("wallpaper", 0)) }
     var currentApp by rememberSaveable { mutableStateOf("Home") }
+    var showControlCenter by rememberSaveable { mutableStateOf(false) }
     var currentFolder by rememberSaveable { mutableStateOf("root") }
     BackHandler(enabled = currentApp != "Home" || currentFolder != "root") {
         when {
@@ -177,6 +178,40 @@ private fun GptOS() {
                         Text("●", color = Color(0xFF5AD6A0), fontSize = 12.sp)
                         Spacer(Modifier.width(6.dp))
                         Text("Online", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Spacer(Modifier.width(8.dp))
+                        Box {
+                            IconButton(onClick = { showControlCenter = true }) {
+                                Icon(Icons.Filled.Tune, contentDescription = "Control center")
+                            }
+                            DropdownMenu(expanded = showControlCenter, onDismissRequest = { showControlCenter = false }) {
+                                DropdownMenuItem(
+                                    text = { Text(if (dark) "Switch to light theme" else "Switch to dark theme") },
+                                    leadingIcon = { Icon(Icons.Filled.DarkMode, null) },
+                                    onClick = { dark = !dark; showControlCenter = false }
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("Next wallpaper") },
+                                    leadingIcon = { Icon(Icons.Filled.Wallpaper, null) },
+                                    onClick = { wallpaper = (wallpaper + 1) % colors.size; showControlCenter = false }
+                                )
+                                HorizontalDivider()
+                                DropdownMenuItem(
+                                    text = { Text("Open Settings") },
+                                    leadingIcon = { Icon(Icons.Filled.Settings, null) },
+                                    onClick = { currentApp = "Settings"; showControlCenter = false }
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("App Store") },
+                                    leadingIcon = { Icon(Icons.Filled.Store, null) },
+                                    onClick = { currentApp = "Store"; showControlCenter = false }
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("Task Manager") },
+                                    leadingIcon = { Icon(Icons.Filled.Memory, null) },
+                                    onClick = { currentApp = "Task Manager"; showControlCenter = false }
+                                )
+                            }
+                        }
                     }
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .35f))
                     Box(Modifier.weight(1f).fillMaxWidth()) {
