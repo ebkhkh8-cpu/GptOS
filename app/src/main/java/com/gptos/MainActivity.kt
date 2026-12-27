@@ -1,0 +1,495 @@
+package com.gptos
+
+import android.content.Intent
+import android.net.Uri
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.snapshots.SnapshotStateList
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.launch
+import org.json.JSONArray
+import org.json.JSONObject
+
+private data class VFile(val id: String, val name: String, val folder: Boolean, val parent: String, val body: String = "")
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContent { GptOS() }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun GptOS() {
+    val context = LocalContext.current
+    val prefs = remember { context.getSharedPreferences("gptos", 0) }
+    var dark by remember { mutableStateOf(prefs.getBoolean("dark", true)) }
+    var wallpaper by remember { mutableIntStateOf(prefs.getInt("wallpaper", 0)) }
+    var currentApp by rememberSaveable { mutableStateOf("Home") }
+    var currentFolder by rememberSaveable { mutableStateOf("root") }
+    var editingId by rememberSaveable { mutableStateOf("") }
+    var noteText by remember { mutableStateOf(prefs.getString("quick_note", "") ?: "") }
+    var browserUrl by remember { mutableStateOf("https://www.wikipedia.org") }
+    var score by remember { mutableIntStateOf(0) }
+    val installed = remember {
+        mutableStateListOf<String>().apply {
+            val saved = prefs.getString("installed", null)
+            if (saved == null) addAll(listOf("Files", "Notes", "Calculator", "Browser", "Games", "Settings", "Task Manager"))
+            else addAll(saved.split("|").filter { it.isNotBlank() })
+        }
+    }
+    val files = remember {
+        mutableStateListOf<VFile>().apply {
+            val raw = prefs.getString("vfs", null)
+            if (raw.isNullOrBlank()) {
+                add(VFile("folder-docs", "Documents", true, "root"))
+                add(VFile("folder-pictures", "Pictures", true, "root"))
+                add(VFile("folder-projects", "Projects", true, "root"))
+                add(VFile("welcome", "Welcome.txt", false, "folder-docs", "Welcome to GptOS!\n\nThis is your virtual file system. Create folders, write notes and customize your desktop."))
+                add(VFile("todo", "Ideas.txt", false, "folder-projects", "Build something brilliant."))
+            } else {
+                runCatching {
+                    val array = JSONArray(raw)
+                    for (i in 0 until array.length()) {
+                        val o = array.getJSONObject(i)
+                        add(VFile(o.getString("id"), o.getString("name"), o.getBoolean("folder"), o.optString("parent", "root"), o.optString("body", "")))
+                    }
+                }
+            }
+        }
+    }
+    LaunchedEffect(files.size, files.joinToString { it.id + it.name + it.body + it.parent }) {
+        val array = JSONArray()
+        files.forEach { f ->
+            array.put(JSONObject().put("id", f.id).put("name", f.name).put("folder", f.folder).put("parent", f.parent).put("body", f.body))
+        }
+        prefs.edit().putString("vfs", array.toString()).apply()
+    }
+    LaunchedEffect(installed.toList()) { prefs.edit().putString("installed", installed.joinToString("|")).apply() }
+    LaunchedEffect(dark) { prefs.edit().putBoolean("dark", dark).apply() }
+    LaunchedEffect(wallpaper) { prefs.edit().putInt("wallpaper", wallpaper).apply() }
+    val colors = listOf(
+        listOf(Color(0xFF101A35), Color(0xFF263F72), Color(0xFF5376A9)),
+        listOf(Color(0xFF1B1638), Color(0xFF49366E), Color(0xFF9273B7)),
+        listOf(Color(0xFF092C2B), Color(0xFF176B65), Color(0xFF64A99B)),
+        listOf(Color(0xFF302019), Color(0xFF74422F), Color(0xFFC28B60))
+    )
+    val scheme = if (dark) darkColorScheme(
+        primary = Color(0xFF9BB8FF), secondary = Color(0xFFB7C7E8),
+        background = Color(0xFF0B1020), surface = Color(0xFF151D30),
+        surfaceVariant = Color(0xFF222D43)
+    ) else lightColorScheme(
+        primary = Color(0xFF345BA8), secondary = Color(0xFF526B91),
+        background = Color(0xFFF2F5FB), surface = Color(0xFFFFFFFF),
+        surfaceVariant = Color(0xFFE2E9F5)
+    )
+
+    MaterialTheme(colorScheme = scheme) {
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            val desktop = maxWidth >= 700.dp
+            Row(Modifier.fillMaxSize().background(scheme.background)) {
+                if (desktop) {
+                    Column(
+                        Modifier.width(224.dp).fillMaxHeight().padding(14.dp)
+                            .clip(RoundedCornerShape(28.dp)).background(scheme.surface).padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Box(Modifier.size(42.dp).clip(RoundedCornerShape(14.dp)).background(Brush.linearGradient(colors[wallpaper]))) {
+                                Icon(Icons.Filled.Computer, null, Modifier.align(Alignment.Center), tint = Color.White)
+                            }
+                            Column {
+                                Text("GptOS", fontSize = 21.sp, fontWeight = FontWeight.Bold)
+                                Text("Virtual workspace", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                        Spacer(Modifier.height(14.dp))
+                        Text("WORKSPACE", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.Bold)
+                        NavItem("Home", currentApp, { currentApp = it }, Icons.Filled.Home)
+                        installed.forEach { app -> NavItem(app, currentApp, { currentApp = it }, appIcon(app)) }
+                        Spacer(Modifier.weight(1f))
+                        NavItem("Settings", currentApp, { currentApp = it }, Icons.Filled.Settings)
+                        Text("GptOS 1.0 • Android", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+                Column(Modifier.weight(1f).fillMaxHeight()) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = if (desktop) 22.dp else 16.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        if (!desktop) {
+                            Box(Modifier.size(36.dp).clip(RoundedCornerShape(12.dp)).background(Brush.linearGradient(colors[wallpaper]))) {
+                                Icon(Icons.Filled.Computer, null, Modifier.align(Alignment.Center), tint = Color.White)
+                            }
+                            Spacer(Modifier.width(10.dp))
+                        }
+                        Column(Modifier.weight(1f)) {
+                            Text(currentApp, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                            Text(if (desktop) "Your space. Your rules." else "GptOS virtual system", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Text("●", color = Color(0xFF5AD6A0), fontSize = 12.sp)
+                        Spacer(Modifier.width(6.dp))
+                        Text("Online", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .35f))
+                    Box(Modifier.weight(1f).fillMaxWidth()) {
+                        when (currentApp) {
+                            "Home" -> HomeScreen(
+                                colors[wallpaper], installed, noteText,
+                                onOpen = { currentApp = it },
+                                onNote = { noteText = it; prefs.edit().putString("quick_note", it).apply() }
+                            )
+                            "Files" -> FilesScreen(files, currentFolder,
+                                onFolder = { currentFolder = it },
+                                onBack = { currentFolder = "root" },
+                                onCreateFolder = { files.add(VFile("f" + System.currentTimeMillis(), "New folder", true, currentFolder)) },
+                                onCreateFile = { val id = "d" + System.currentTimeMillis(); files.add(VFile(id, "New document.txt", false, currentFolder, "")); editingId = id; currentApp = "Editor" },
+                                onEdit = { editingId = it; currentApp = "Editor" },
+                                onDelete = { id -> files.removeAll { it.id == id } }
+                            )
+                            "Editor" -> {
+                                val index = files.indexOfFirst { it.id == editingId }
+                                if (index >= 0) EditorScreen(files[index], onSave = { updated -> files[index] = updated; currentApp = "Files" }, onCancel = { currentApp = "Files" })
+                                else EmptyScreen("File not found", "It may have been deleted.")
+                            }
+                            "Notes" -> NotesScreen(noteText, onChange = { noteText = it; prefs.edit().putString("quick_note", it).apply() })
+                            "Calculator" -> CalculatorScreen()
+                            "Settings" -> SettingsScreen(dark, wallpaper, onDark = { dark = it }, onWallpaper = { wallpaper = it }, onReset = { currentApp = "Home" })
+                            "Store" -> StoreScreen(installed, onInstall = { if (it !in installed) installed.add(it) }, onOpen = { currentApp = it })
+                            "Games" -> GameScreen(score, onScore = { score++ }, onReset = { score = 0 })
+                            "Browser" -> BrowserScreen(browserUrl, onUrl = { browserUrl = it })
+                            "Task Manager" -> TaskScreen(currentApp, installed)
+                            "About" -> EmptyScreen("About GptOS", "GptOS is a virtual operating system that runs inside Android. It includes a persistent virtual file system and responsive phone/desktop interfaces.")
+                            else -> EmptyScreen("App unavailable", "Open the App Store to install more apps.")
+                        }
+                    }
+                    if (!desktop) {
+                        NavigationBar(containerColor = scheme.surface) {
+                            val nav = listOf("Home", "Files", "Store", "Games", "Settings")
+                            nav.forEach { item ->
+                                NavigationBarItem(
+                                    selected = currentApp == item,
+                                    onClick = { currentApp = item },
+                                    icon = { Icon(appIcon(item), contentDescription = item) },
+                                    label = { Text(item, fontSize = 10.sp) }
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun NavItem(label: String, selected: String, onSelect: (String) -> Unit, icon: androidx.compose.ui.graphics.vector.ImageVector) {
+    NavigationDrawerItem(
+        label = { Text(label, fontWeight = if (selected == label) FontWeight.SemiBold else FontWeight.Normal) },
+        selected = selected == label,
+        onClick = { onSelect(label) },
+        icon = { Icon(icon, null) },
+        shape = RoundedCornerShape(14.dp),
+        modifier = Modifier.fillMaxWidth()
+    )
+}
+
+private fun appIcon(app: String) = when (app) {
+    "Home" -> Icons.Filled.Home
+    "Files" -> Icons.Filled.Folder
+    "Store" -> Icons.Filled.Store
+    "Games" -> Icons.Filled.SportsEsports
+    "Settings" -> Icons.Filled.Settings
+    "Notes" -> Icons.Filled.EditNote
+    "Calculator" -> Icons.Filled.Calculate
+    "Browser" -> Icons.Filled.Language
+    "Task Manager" -> Icons.Filled.Memory
+    else -> Icons.Filled.Apps
+}
+
+@Composable
+private fun HomeScreen(gradient: List<Color>, installed: List<String>, note: String, onOpen: (String) -> Unit, onNote: (String) -> Unit) {
+    LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(14.dp), contentPadding = PaddingValues(bottom = 24.dp)) {
+        item {
+            Box(Modifier.fillMaxWidth().height(170.dp).clip(RoundedCornerShape(26.dp)).background(Brush.linearGradient(gradient)).padding(22.dp)) {
+                Column(Modifier.align(Alignment.CenterStart)) {
+                    Text("Welcome back", color = Color.White.copy(alpha = .8f), fontSize = 13.sp)
+                    Text("Make room for ideas.", color = Color.White, fontSize = 27.sp, fontWeight = FontWeight.Bold)
+                    Text("Your virtual desktop is ready.", color = Color.White.copy(alpha = .8f), fontSize = 12.sp)
+                }
+                Icon(Icons.Filled.Widgets, null, Modifier.align(Alignment.BottomEnd).size(64.dp), tint = Color.White.copy(alpha = .35f))
+            }
+        }
+        item {
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                WidgetCard("Storage", "Virtual files", Icons.Filled.Folder, Modifier.weight(1f)) { onOpen("Files") }
+                WidgetCard("Apps", "${installed.size} installed", Icons.Filled.Apps, Modifier.weight(1f)) { onOpen("Store") }
+                WidgetCard("System", "Running", Icons.Filled.Memory, Modifier.weight(1f)) { onOpen("Task Manager") }
+            }
+        }
+        item { Text("Quick launch", fontSize = 18.sp, fontWeight = FontWeight.Bold) }
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                installed.chunked(3).forEach { group ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        group.forEach { app ->
+                            Surface(onClick = { onOpen(app) }, modifier = Modifier.weight(1f), shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surface) {
+                                Column(Modifier.padding(14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Icon(appIcon(app), null, Modifier.size(26.dp), tint = MaterialTheme.colorScheme.primary)
+                                    Spacer(Modifier.height(6.dp))
+                                    Text(app, fontSize = 11.sp, maxLines = 1)
+                                }
+                            }
+                        }
+                        repeat(3 - group.size) { Spacer(Modifier.weight(1f)) }
+                    }
+                }
+            }
+        }
+        item {
+            Text("Sticky note", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            OutlinedTextField(note, onNote, Modifier.fillMaxWidth(), placeholder = { Text("Write a quick thought…") }, minLines = 2, maxLines = 4)
+        }
+    }
+}
+
+@Composable
+private fun WidgetCard(title: String, subtitle: String, icon: androidx.compose.ui.graphics.vector.ImageVector, modifier: Modifier, onClick: () -> Unit) {
+    Card(onClick = onClick, modifier = modifier, shape = RoundedCornerShape(18.dp)) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Icon(icon, null, tint = MaterialTheme.colorScheme.primary)
+            Text(title, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+            Text(subtitle, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+@Composable
+private fun FilesScreen(files: SnapshotStateList<VFile>, folder: String, onFolder: (String) -> Unit, onBack: () -> Unit, onCreateFolder: () -> Unit, onCreateFile: () -> Unit, onEdit: (String) -> Unit, onDelete: (String) -> Unit) {
+    Column(Modifier.fillMaxSize().padding(16.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (folder != "root") OutlinedButton(onClick = onBack) { Icon(Icons.Filled.ArrowBack, null); Text("Root") }
+            Button(onClick = onCreateFolder) { Icon(Icons.Filled.CreateNewFolder, null); Text("Folder") }
+            OutlinedButton(onClick = onCreateFile) { Icon(Icons.Filled.Add, null); Text("File") }
+        }
+        Spacer(Modifier.height(12.dp))
+        Text(if (folder == "root") "This device • Virtual storage" else "Folder", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+        val entries = files.filter { it.parent == folder }
+        if (entries.isEmpty()) EmptyScreen("Nothing here yet", "Create a folder or a text document to get started.")
+        else LazyColumn(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+            items(entries, key = { it.id }) { file ->
+                Card(shape = RoundedCornerShape(16.dp)) {
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(if (file.folder) Icons.Filled.Folder else Icons.Filled.Description, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(27.dp))
+                        Column(Modifier.weight(1f).clickable { if (file.folder) onFolder(file.id) else onEdit(file.id) }.padding(start = 12.dp, top = 7.dp, bottom = 7.dp)) {
+                            Text(file.name, fontWeight = FontWeight.SemiBold)
+                            Text(if (file.folder) "Folder" else "Text document", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        IconButton(onClick = { onDelete(file.id) }) { Icon(Icons.Filled.DeleteOutline, "Delete", tint = MaterialTheme.colorScheme.error) }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun EditorScreen(file: VFile, onSave: (VFile) -> Unit, onCancel: () -> Unit) {
+    var name by remember(file.id) { mutableStateOf(file.name) }
+    var body by remember(file.id) { mutableStateOf(file.body) }
+    Column(Modifier.fillMaxSize().padding(16.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            OutlinedButton(onClick = onCancel) { Icon(Icons.Filled.Close, null); Text("Cancel") }
+            Spacer(Modifier.weight(1f))
+            Button(onClick = { onSave(file.copy(name = name.ifBlank { "Untitled.txt" }, body = body)) }) { Icon(Icons.Filled.Save, null); Text("Save") }
+        }
+        OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), label = { Text("File name") }, singleLine = true)
+        Spacer(Modifier.height(10.dp))
+        OutlinedTextField(body, { body = it }, Modifier.fillMaxSize(), label = { Text("Content") }, placeholder = { Text("Start writing…") })
+    }
+}
+
+@Composable
+private fun NotesScreen(note: String, onChange: (String) -> Unit) {
+    Column(Modifier.fillMaxSize().padding(16.dp)) {
+        Text("Quick Notes", fontSize = 20.sp, fontWeight = FontWeight.Bold)
+        Text("Autosaved on this device", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(Modifier.height(12.dp))
+        OutlinedTextField(note, onChange, Modifier.fillMaxSize(), placeholder = { Text("Capture an idea…") })
+    }
+}
+
+@Composable
+private fun CalculatorScreen() {
+    var display by remember { mutableStateOf("0") }
+    var stored by remember { mutableDoubleStateOf(0.0) }
+    var operation by remember { mutableStateOf("") }
+    var fresh by remember { mutableStateOf(true) }
+    val keys = listOf("7","8","9","÷","4","5","6","×","1","2","3","−","C","0",".","+")
+    fun press(key: String) {
+        when (key) {
+            "C" -> { display = "0"; stored = 0.0; operation = ""; fresh = true }
+            "+", "−", "×", "÷" -> { stored = display.toDoubleOrNull() ?: 0.0; operation = key; fresh = true }
+            else -> if (fresh) { display = if (key == ".") "0." else key; fresh = false } else if (key == "." && "." in display) Unit else display = if (display == "0" && key != ".") key else display + key
+        }
+    }
+    Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Box(Modifier.fillMaxWidth().weight(1f).clip(RoundedCornerShape(22.dp)).background(MaterialTheme.colorScheme.surface).padding(20.dp), contentAlignment = Alignment.BottomEnd) {
+            Text(display, fontSize = 42.sp, fontWeight = FontWeight.Light)
+        }
+        Button(onClick = {
+            val current = display.toDoubleOrNull() ?: 0.0
+            val result = when (operation) { "+" -> stored + current; "−" -> stored - current; "×" -> stored * current; "÷" -> if (current != 0.0) stored / current else Double.NaN; else -> current }
+            display = if (result.isNaN()) "Error" else result.toString().removeSuffix(".0")
+            fresh = true; operation = ""
+        }, modifier = Modifier.fillMaxWidth()) { Text("=  Calculate", fontSize = 18.sp) }
+        keys.chunked(4).forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                row.forEach { key ->
+                    OutlinedButton(onClick = { press(key) }, modifier = Modifier.weight(1f).height(54.dp), shape = RoundedCornerShape(15.dp)) { Text(key, fontSize = 20.sp) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SettingsScreen(dark: Boolean, wallpaper: Int, onDark: (Boolean) -> Unit, onWallpaper: (Int) -> Unit, onReset: () -> Unit) {
+    val names = listOf("Midnight blue", "Violet haze", "Ocean green", "Warm sunset")
+    Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Card(shape = RoundedCornerShape(20.dp)) {
+            Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) { Text("Dark appearance", fontWeight = FontWeight.Bold); Text("Comfortable low-light interface", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                Switch(dark, onDark)
+            }
+        }
+        Text("Desktop wallpaper", fontWeight = FontWeight.Bold, fontSize = 18.sp)
+        names.forEachIndexed { index, name ->
+            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.surface).clickable { onWallpaper(index) }.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(54.dp, 38.dp).clip(RoundedCornerShape(10.dp)).background(Brush.linearGradient(when(index) {
+                    0 -> listOf(Color(0xFF101A35), Color(0xFF5376A9))
+                    1 -> listOf(Color(0xFF1B1638), Color(0xFF9273B7))
+                    2 -> listOf(Color(0xFF092C2B), Color(0xFF64A99B))
+                    else -> listOf(Color(0xFF302019), Color(0xFFC28B60))
+                })))
+                Text(name, Modifier.weight(1f).padding(start = 12.dp))
+                if (wallpaper == index) Icon(Icons.Filled.CheckCircle, null, tint = MaterialTheme.colorScheme.primary)
+            }
+        }
+        Card(shape = RoundedCornerShape(20.dp)) {
+            Column(Modifier.padding(16.dp)) {
+                Text("System", fontWeight = FontWeight.Bold)
+                Text("GptOS 1.0 • Virtual Android environment", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                TextButton(onClick = onReset) { Text("Return to desktop") }
+            }
+        }
+    }
+}
+
+@Composable
+private fun StoreScreen(installed: List<String>, onInstall: (String) -> Unit, onOpen: (String) -> Unit) {
+    val catalog = listOf(
+        "Files" to "Browse your virtual documents and folders",
+        "Notes" to "A simple autosaving notebook",
+        "Calculator" to "Everyday calculations",
+        "Browser" to "Open websites from your workspace",
+        "Games" to "Mini games and score tracking",
+        "Task Manager" to "View active GptOS modules",
+        "Settings" to "Personalize your system"
+    )
+    LazyColumn(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+        item { Text("GptOS Store", fontSize = 20.sp, fontWeight = FontWeight.Bold); Text("A small collection of built-in apps", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        items(catalog) { (name, description) ->
+            Card(shape = RoundedCornerShape(18.dp)) {
+                Row(Modifier.fillMaxWidth().padding(13.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(appIcon(name), null, Modifier.size(30.dp), tint = MaterialTheme.colorScheme.primary)
+                    Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                        Text(name, fontWeight = FontWeight.Bold)
+                        Text(description, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    if (name in installed) TextButton(onClick = { onOpen(name) }) { Text("Open") }
+                    else Button(onClick = { onInstall(name) }) { Text("Install") }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun GameScreen(score: Int, onScore: () -> Unit, onReset: () -> Unit) {
+    Column(Modifier.fillMaxSize().padding(18.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Text("GptOS Arcade", fontSize = 23.sp, fontWeight = FontWeight.Bold)
+        Text("Tap Challenge", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp)) {
+            Column(Modifier.padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text("YOUR SCORE", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(score.toString(), fontSize = 56.sp, fontWeight = FontWeight.Bold)
+                Button(onClick = onScore, modifier = Modifier.fillMaxWidth().height(64.dp), shape = RoundedCornerShape(18.dp)) { Text("TAP!", fontSize = 24.sp, fontWeight = FontWeight.Bold) }
+                TextButton(onClick = onReset) { Text("Reset score") }
+            }
+        }
+        Text("A tiny built-in game. Your score stays while the app is open.", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
+private fun BrowserScreen(url: String, onUrl: (String) -> Unit) {
+    val context = LocalContext.current
+    Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text("Web launcher", fontSize = 20.sp, fontWeight = FontWeight.Bold)
+        Text("Enter a website address and open it in your device browser.", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        OutlinedTextField(url, onUrl, Modifier.fillMaxWidth(), label = { Text("Website") }, singleLine = true, leadingIcon = { Icon(Icons.Filled.Language, null) })
+        Button(onClick = {
+            val target = if (url.startsWith("http://") || url.startsWith("https://")) url else "https://$url"
+            runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(target))) }
+        }, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Filled.OpenInBrowser, null); Text("Open website") }
+        Text("Tip: You can use this app as a quick launcher for documentation, learning resources and your own sites.", fontSize = 12.sp)
+    }
+}
+
+@Composable
+private fun TaskScreen(current: String, installed: List<String>) {
+    Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text("System monitor", fontSize = 20.sp, fontWeight = FontWeight.Bold)
+        Text("Virtual apps installed: ${installed.size}", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        installed.forEach { app ->
+            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.surface).padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(appIcon(app), null, tint = MaterialTheme.colorScheme.primary)
+                Text(app, Modifier.weight(1f).padding(start = 12.dp))
+                Text("Ready", color = Color(0xFF45B987), fontSize = 12.sp)
+            }
+        }
+        Text("GptOS modules are simulated inside this Android application.", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
+private fun EmptyScreen(title: String, message: String) {
+    Column(Modifier.fillMaxSize().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+        Icon(Icons.Filled.Inbox, null, Modifier.size(48.dp), tint = MaterialTheme.colorScheme.primary)
+        Spacer(Modifier.height(12.dp))
+        Text(title, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+        Text(message, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
+    }
+}
