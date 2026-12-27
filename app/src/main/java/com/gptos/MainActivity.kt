@@ -217,7 +217,7 @@ private fun GptOS() {
                             "Store" -> StoreScreen(installed, onInstall = { if (it !in installed) installed.add(it) }, onOpen = { currentApp = it })
                             "Games" -> GameScreen(score, onScore = { score++ }, onReset = { score = 0 })
                             "Browser" -> BrowserScreen(browserUrl, onUrl = { browserUrl = it })
-                            "Task Manager" -> TaskScreen(currentApp, installed, onOpen = { currentApp = it })
+                            "Task Manager" -> TaskScreen(currentApp, installed, onOpen = { currentApp = it }, onUninstall = { app -> installed.remove(app); if (currentApp == app) currentApp = "Home" })
                             "Recycle Bin" -> RecycleBinScreen(files, onRestore = { id ->
                                 val ids = collectSubtree(files, id)
                                 files.indices.forEach { index -> if (files[index].id in ids) files[index] = files[index].copy(deleted = false) }
@@ -604,7 +604,7 @@ private fun BrowserScreen(url: String, onUrl: (String) -> Unit) {
 }
 
 @Composable
-private fun TaskScreen(current: String, installed: List<String>, onOpen: (String) -> Unit) {
+private fun TaskScreen(current: String, installed: List<String>, onOpen: (String) -> Unit, onUninstall: (String) -> Unit) {
     Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text("App manager", fontSize = 20.sp, fontWeight = FontWeight.Bold)
         Text("${installed.size} installed apps • select one to switch to it", color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -623,10 +623,13 @@ private fun TaskScreen(current: String, installed: List<String>, onOpen: (String
                     }
                     if (current == app) Icon(Icons.Filled.CheckCircle, "Current app", tint = Color(0xFF45B987))
                     else Icon(Icons.Filled.ChevronRight, "Open app", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (app !in listOf("Home", "Files", "Settings", "Recycle Bin")) {
+                        IconButton(onClick = { onUninstall(app) }) { Icon(Icons.Filled.DeleteOutline, "Uninstall $app", tint = MaterialTheme.colorScheme.error) }
+                    }
                 }
             }
         }
-        Text("Apps run as modules inside GptOS; this screen switches between them.", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text("Tap an app to open it. Optional apps can be removed with the trash icon.", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
