@@ -513,6 +513,54 @@ private fun VirtualMachineScreen() {
     var running by remember { mutableStateOf(prefs.getBoolean("running", false)) }
     var guestApp by rememberSaveable { mutableStateOf("Desktop") }
     val guestApps = listOf("Files", "Terminal", "Settings", "Browser", "Notes", "Games")
+    val guestFiles = remember {
+        mutableStateListOf<String>().apply {
+            val saved = prefs.getString("guest_files", null)
+            if (saved.isNullOrBlank()) addAll(listOf("/home/user", "/home/user/Documents", "/home/user/Downloads", "/home/user/Projects", "/home/user/Documents/Welcome.txt"))
+            else runCatching { val a = JSONArray(saved); for (i in 0 until a.length()) add(a.getString(i)) }
+        }
+    }
+    var terminalInput by rememberSaveable { mutableStateOf("") }
+    val terminalOutput = remember { mutableStateListOf("GptOS Guest Shell 1.0", "Type 'help' to see available virtual commands.") }
+    var guestNote by remember { mutableStateOf(prefs.getString("guest_note", "Welcome to your guest machine.") ?: "") }
+    fun saveGuestFiles() {
+        val array = JSONArray()
+        guestFiles.forEach { array.put(it) }
+        prefs.edit().putString("guest_files", array.toString()).apply()
+    }
+    fun runGuestCommand(raw: String) {
+        val command = raw.trim()
+        if (command.isEmpty()) return
+        terminalOutput.add("guest@ gptos:~$ $command")
+        val parts = command.split(Regex("\\s+"), limit = 2)
+        val arg = parts.getOrElse(1) { "" }.trim()
+        when (parts[0].lowercase()) {
+            "help" -> terminalOutput.add("help, uname, pwd, ls, mkdir NAME, touch NAME, rm NAME, clear, date, free, df")
+            "uname" -> terminalOutput.add("GptOS-Guest 1.0 virtual-kernel aarch64")
+            "pwd" -> terminalOutput.add("/home/user")
+            "ls" -> terminalOutput.add(guestFiles.filter { it.substringAfterLast('/') != "user" }.joinToString("  ") { it.substringAfterLast('/') }.ifBlank { "(empty)" })
+            "mkdir" -> if (arg.isBlank()) terminalOutput.add("usage: mkdir NAME") else {
+                val path = "/home/user/$arg"
+                if (path in guestFiles) terminalOutput.add("mkdir: already exists") else { guestFiles.add(path); saveGuestFiles(); terminalOutput.add("created $path") }
+            }
+            "touch" -> if (arg.isBlank()) terminalOutput.add("usage: touch NAME") else {
+                val path = "/home/user/$arg"
+                if (path in guestFiles) terminalOutput.add("touch: file already exists") else { guestFiles.add(path); saveGuestFiles(); terminalOutput.add("created $path") }
+            }
+            "rm" -> {
+                val target = "/home/user/$arg"
+                if (arg.isBlank()) terminalOutput.add("usage: rm NAME")
+                else if (guestFiles.remove(target)) { saveGuestFiles(); terminalOutput.add("removed $target") }
+                else terminalOutput.add("rm: no such virtual file")
+            }
+            "clear" -> terminalOutput.clear()
+            "date" -> terminalOutput.add(java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", java.util.Locale.getDefault()).format(java.util.Date()))
+            "free" -> terminalOutput.add("Memory: ${ram.toInt()} MB configured • ${ram.toInt() / 3} MB guest estimate available")
+            "df" -> terminalOutput.add("Filesystem  Size  Used  Available\n/dev/vdisk  ${disk.toInt()}G  ${guestFiles.size * 2}M  ${disk.toInt()}G")
+            else -> terminalOutput.add("command not found: ${parts[0]}. Type help.")
+        }
+        while (terminalOutput.size > 80) terminalOutput.removeAt(0)
+    }
     var booting by remember { mutableStateOf(false) }
     var bootProgress by remember { mutableFloatStateOf(0f) }
     val scope = rememberCoroutineScope()
@@ -642,12 +690,42 @@ private fun VirtualMachineScreen() {
                     Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(guestApp, fontWeight = FontWeight.Bold, fontSize = 17.sp)
                         when (guestApp) {
-                            "Terminal" -> Text("gptos-guest:~$ uname -a\nGptOS Guest 1.0 virtual-kernel\ngptos-guest:~$ ls /home/user\nDocuments  Downloads  Projects", fontSize = 12.sp, color = Color(0xFF69D99A))
-                            "Files" -> Text("Virtual disk /home/user\n📁 Documents\n📁 Downloads\n📁 Projects\n📄 Welcome.txt", fontSize = 13.sp)
-                            "Settings" -> Text("Guest display: Auto\nNetwork: Virtual NAT\nSound: Enabled\nGuest services: Running", fontSize = 12.sp)
-                            "Browser" -> Text("Guest Web Browser\nOpen the host Browser app to visit websites.", fontSize = 12.sp)
-                            "Notes" -> Text("Welcome to the guest desktop. Your virtual machine is running.", fontSize = 12.sp)
-                            else -> Text("Guest Arcade\nMini games are available from the host Arcade app.", fontSize = 12.sp)
+                            "Terminal" -> {
+                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Column(Modifier.fillMaxWidth().heightIn(min = 100.dp, max = 250.dp).clip(RoundedCornerShape(12.dp)).background(Color(0xFF07120F)).padding(12.dp)) {
+                                        terminalOutput.forEach { line -> Text(line, color = Color(0xFF8DE0A8), fontSize = 11.sp) }
+                                    }
+                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        OutlinedTextField(terminalInput, { terminalInput = it }, Modifier.weight(1f), singleLine = true, label = { Text("Virtual command") })
+                                        Button(onClick = { runGuestCommand(terminalInput); terminalInput = "" }) { Text("Run") }
+                                    }
+                                }
+                            }
+                            "Files" -> {
+                                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Text("Virtual disk • /home/user", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+                                    guestFiles.forEach { path ->
+                                        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(MaterialTheme.colorScheme.surfaceVariant).padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                            Icon(if (path.endsWith(".txt")) Icons.Filled.Description else Icons.Filled.Folder, null)
+                                            Text(path.substringAfterLast('/'), Modifier.weight(1f).padding(start = 9.dp), fontSize = 13.sp)
+                                            TextButton(onClick = { guestFiles.remove(path); saveGuestFiles() }) { Text("Delete") }
+                                        }
+                                    }
+                                    OutlinedButton(onClick = { val path = "/home/user/NewFolder${guestFiles.size}"; guestFiles.add(path); saveGuestFiles() }) { Text("Create folder") }
+                                }
+                            }
+                            "Settings" -> Text("Guest display: Auto\nNetwork: Virtual NAT (isolated simulation)\nSound: Enabled\nGuest services: Running\nConfigured RAM: ${ram.toInt()} MB", fontSize = 12.sp)
+                            "Browser" -> Text("Guest Web Browser\nThis guest app is currently an offline placeholder; use the host Browser app for web access.", fontSize = 12.sp)
+                            "Notes" -> OutlinedTextField(guestNote, { guestNote = it; prefs.edit().putString("guest_note", it).apply() }, Modifier.fillMaxWidth().height(180.dp), label = { Text("Guest notes (autosaved)") })
+                            else -> {
+                                var taps by remember { mutableIntStateOf(0) }
+                                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    Text("Guest Arcade • Tap the core")
+                                    Text(taps.toString(), fontSize = 38.sp, fontWeight = FontWeight.Bold)
+                                    Button(onClick = { taps++ }) { Text("TAP") }
+                                    TextButton(onClick = { taps = 0 }) { Text("Reset") }
+                                }
+                            }
                         }
                     }
                 }
