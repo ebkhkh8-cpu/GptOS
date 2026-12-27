@@ -16,6 +16,18 @@ class MainActivitySmokeTest {
     val composeRule = createAndroidComposeRule<MainActivity>()
 
     @Test
+    fun appManagerCanUninstallAndStoreCanReinstallAnApp() {
+        composeRule.onNodeWithContentDescription("Control center").performClick()
+        composeRule.onNodeWithText("Task Manager").performClick()
+        composeRule.onNodeWithContentDescription("Uninstall Games").performClick()
+        composeRule.onNodeWithContentDescription("Control center").performClick()
+        composeRule.onNodeWithText("App Store").performClick()
+        composeRule.onNodeWithText("GptOS Store").assertExists()
+        composeRule.onNodeWithText("Install").performClick()
+        composeRule.onNodeWithText("Games").assertExists()
+    }
+
+    @Test
     fun homeControlCenterSettingsAndStoreAreReachable() {
         composeRule.onNodeWithText("Welcome back").assertExists()
 
